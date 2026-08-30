@@ -1,6 +1,10 @@
-## NEXT
+## 2.4.5
 
 * Updates minimum supported SDK version to Flutter 3.44/Dart 3.12.
+* Optimizes `normalizeInto`, `min`, `max` and `mix` on `Vector2`, `Vector3`
+  and `Vector4` to compute their result first and write the `out`/`result`
+  parameter with a single `setValues` call, and aligns `copyInto` with the
+  same pattern.
 
 ## 2.4.4
 
