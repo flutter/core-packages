@@ -13,6 +13,7 @@ const int _kSrvHeaderSize = 6;
 void main() {
   testValidPackages();
   testBadPackages();
+  testMalformedRecords();
   testNonUtf8DomainName();
   // testHexDumpList();
   testPTRRData();
@@ -191,6 +192,80 @@ void testBadPackages() {
 
   test('Detects cyclic pointers and returns null', () {
     expect(decodeMDnsResponse(cycle), isNull);
+  });
+}
+
+void testMalformedRecords() {
+  // One answer record: root name, type, class IN, TTL 120 s, then the rdata.
+  List<int> answer(int type, List<int> rdata) => <int>[
+    0x00,
+    type >> 8,
+    type & 0xff,
+    0x00,
+    0x01,
+    0x00,
+    0x00,
+    0x00,
+    0x78,
+    rdata.length >> 8,
+    rdata.length & 0xff,
+    ...rdata,
+  ];
+  List<int> response(List<List<int>> answers) => <int>[
+    0x00,
+    0x00,
+    0x84,
+    0x00,
+    0x00,
+    0x00,
+    0x00,
+    answers.length,
+    0x00,
+    0x00,
+    0x00,
+    0x00,
+    for (final List<int> a in answers) ...a,
+  ];
+  final List<int> validA = answer(ResourceRecordType.addressIPv4, <int>[10, 0, 0, 7]);
+
+  void expectOnlyTheValidRecord(List<int> malformed) {
+    final List<ResourceRecord>? result = decodeMDnsResponse(
+      response(<List<int>>[malformed, validA]),
+    );
+    expect(result, hasLength(1));
+    expect((result![0] as IPAddressResourceRecord).address, InternetAddress('10.0.0.7'));
+  }
+
+  test('Skips an A record whose address is not 4 bytes', () {
+    for (final length in <int>[0, 1, 3, 5]) {
+      expectOnlyTheValidRecord(answer(ResourceRecordType.addressIPv4, List<int>.filled(length, 1)));
+    }
+  });
+
+  test('Skips an AAAA record whose address is not 16 bytes', () {
+    for (final length in <int>[0, 1, 2, 15, 17, 26]) {
+      expectOnlyTheValidRecord(answer(ResourceRecordType.addressIPv6, List<int>.filled(length, 1)));
+    }
+  });
+
+  test('Skips a TXT record whose string runs past the record', () {
+    expectOnlyTheValidRecord(answer(ResourceRecordType.text, <int>[0xff, 0x41]));
+    expectOnlyTheValidRecord(answer(ResourceRecordType.text, <int>[0x01, 0x41, 0x05, 0x42]));
+  });
+
+  test('A malformed address record at the end of a packet does not throw', () {
+    expect(
+      decodeMDnsResponse(response(<List<int>>[answer(ResourceRecordType.addressIPv4, <int>[])])),
+      isEmpty,
+    );
+    expect(
+      decodeMDnsResponse(
+        response(<List<int>>[
+          answer(ResourceRecordType.addressIPv6, <int>[0xab]),
+        ]),
+      ),
+      isEmpty,
+    );
   });
 }
 
@@ -1369,7 +1444,7 @@ const List<int> packetWithLongTxt = <int>[
   17,
   148,
   0,
-  51,
+  130,
   // Long string starts here.
   129,
   41, 41, 41, 41, 41, 41, 41, 41, 41, 41, 41, 41, 41, 41, 41, 41, // 16

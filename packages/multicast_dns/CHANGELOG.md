@@ -1,5 +1,7 @@
-## NEXT
+## 0.3.3+2
 
+* Fixes uncaught errors when a response contains a malformed A, AAAA or TXT record; such
+  records are now skipped.
 * Updates minimum supported SDK version to Flutter 3.44/Dart 3.12.
 
 ## 0.3.3+1
