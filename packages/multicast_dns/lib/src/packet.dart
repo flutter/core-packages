@@ -247,6 +247,11 @@ List<ResourceRecord>? decodeMDnsResponse(List<int> packet) {
     switch (type) {
       case ResourceRecordType.addressIPv4:
         checkLength(offset + readDataLength);
+        if (readDataLength != 4) {
+          // An IPv4 address is exactly 4 bytes; skip a malformed record.
+          offset += readDataLength;
+          return null;
+        }
         final addr = StringBuffer();
         final int stop = offset + readDataLength;
         addr.write(packetBytes.getUint8(offset));
@@ -258,6 +263,11 @@ List<ResourceRecord>? decodeMDnsResponse(List<int> packet) {
         return IPAddressResourceRecord(fqdn, validUntil, address: InternetAddress(addr.toString()));
       case ResourceRecordType.addressIPv6:
         checkLength(offset + readDataLength);
+        if (readDataLength != 16) {
+          // An IPv6 address is exactly 16 bytes; skip a malformed record.
+          offset += readDataLength;
+          return null;
+        }
         final addr = StringBuffer();
         final int stop = offset + readDataLength;
         addr.write(packetBytes.getUint16(offset).toRadixString(16));
@@ -304,6 +314,11 @@ List<ResourceRecord>? decodeMDnsResponse(List<int> packet) {
           index++;
           if (txtLength == 0) {
             continue;
+          }
+          if (index + txtLength > readDataLength) {
+            // A string runs past the end of the record; skip the record.
+            offset += readDataLength;
+            return null;
           }
           final String text = utf8.decode(
             Uint8List.view(data.buffer, offset + index, txtLength),
